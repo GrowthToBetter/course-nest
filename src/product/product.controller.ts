@@ -3,90 +3,82 @@ import {
   Controller,
   Delete,
   Get,
-  Header,
-  HttpCode,
   Param,
   ParseIntPipe,
   Post,
   Put,
-  UseFilters,
+  Query,
   UseInterceptors,
   UsePipes,
 } from '@nestjs/common';
-import { ProductService } from './product.service';
-import {
-  CreateProductRequest,
-  createProductValidation,
-  Product,
-  UpdateProductRequest,
-  updateProductValidation,
-} from '../model/product.model';
-import { ValidationPipe } from '../validation/validation.pipe';
-import { ValidationFilter } from '../validation/validation.filter';
-import { TimeInterceptor } from '../time/time.interceptor';
-import { Auth } from '../auth/auth.decorator';
-import { Roles } from '../role/roles.decorator';
+import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { User } from '@prisma/client';
+import { Auth, Roles } from '../auth/auth.decorators';
+import { TimeInterceptor } from '../common/time.interceptor';
+import { ValidationPipe } from '../common/validation.pipe';
+import { WebResponse } from '../common/web.response';
+import {
+  CreateProductDto,
+  createProductSchema,
+  ProductResponse,
+  UpdateProductDto,
+  updateProductSchema,
+} from './product.dto';
+import { ProductService } from './product.service';
 
+@ApiTags('Products')
 @Controller('/api/products')
 @UseInterceptors(TimeInterceptor)
 export class ProductController {
   constructor(private productService: ProductService) {}
 
   @Get()
-  @Header('Content-Type', 'application/json')
-  @HttpCode(200)
-  findAll(): { data: Product[] } {
-    return {
-      data: this.productService.findAll(),
-    };
+  @ApiQuery({ name: 'name', required: false, type: String })
+  @ApiQuery({ name: 'minPrice', required: false, type: Number })
+  @ApiQuery({ name: 'maxPrice', required: false, type: Number })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'size', required: false, type: Number })
+  search(
+    @Query() query: Record<string, unknown>,
+  ): Promise<WebResponse<ProductResponse[]>> {
+    return this.productService.search(query);
   }
 
   @Get('/:id')
-  @Header('Content-Type', 'application/json')
-  @HttpCode(200)
-  findById(@Param('id', ParseIntPipe) id: number): { data: Product } {
-    return {
-      data: this.productService.findById(id),
-    };
+  async findById(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<WebResponse<ProductResponse>> {
+    return { data: await this.productService.findById(id) };
   }
 
   @Post()
+  @ApiBearerAuth()
   @Roles(['admin', 'operator'])
-  @UseFilters(ValidationFilter)
-  @UsePipes(new ValidationPipe(createProductValidation))
-  @Header('Content-Type', 'application/json')
-  create(
-    @Body() request: CreateProductRequest,
+  @UsePipes(new ValidationPipe(createProductSchema))
+  async create(
+    @Body() body: CreateProductDto,
     @Auth() user: User,
-  ): { data: Product } {
-    return {
-      data: this.productService.create(request, user.first_name),
-    };
+  ): Promise<WebResponse<ProductResponse>> {
+    return { data: await this.productService.create(body, user.id) };
   }
 
   @Put('/:id')
+  @ApiBearerAuth()
   @Roles(['admin', 'operator'])
-  @UseFilters(ValidationFilter)
-  @UsePipes(new ValidationPipe(updateProductValidation))
-  @Header('Content-Type', 'application/json')
-  @HttpCode(200)
-  update(
+  @UsePipes(new ValidationPipe(updateProductSchema))
+  async update(
     @Param('id', ParseIntPipe) id: number,
-    @Body() request: UpdateProductRequest,
-  ): { data: Product } {
-    return {
-      data: this.productService.update(id, request),
-    };
+    @Body() body: UpdateProductDto,
+  ): Promise<WebResponse<ProductResponse>> {
+    return { data: await this.productService.update(id, body) };
   }
 
   @Delete('/:id')
+  @ApiBearerAuth()
   @Roles(['admin'])
-  @Header('Content-Type', 'application/json')
-  @HttpCode(200)
-  delete(@Param('id', ParseIntPipe) id: number): { data: boolean } {
-    return {
-      data: this.productService.delete(id),
-    };
+  async delete(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<WebResponse<boolean>> {
+    return { data: await this.productService.delete(id) };
   }
 }
