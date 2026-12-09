@@ -1,29 +1,31 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import cookieParser from 'cookie-parser';
-import mustache from 'mustache-express';
-import { NestExpressApplication } from '@nestjs/platform-express';
-import { ConfigService } from '@nestjs/config';
-import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 import { LoggerService } from '@nestjs/common';
-import { ValidationFilter } from './validation/validation.filter';
+import { ConfigService } from '@nestjs/config';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
+import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
+import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.use(cookieParser('MY SECRET KEY'));
+  const app = await NestFactory.create(AppModule);
+  app.use(helmet());
+  app.enableCors();
+  app.useLogger(app.get<LoggerService>(WINSTON_MODULE_NEST_PROVIDER));
 
-  const loggerService = app.get<LoggerService>(WINSTON_MODULE_NEST_PROVIDER);
-  app.useLogger(loggerService);
-
-  app.set('views', __dirname + '/../views');
-  app.set('view engine', 'html');
-  app.engine('html', mustache());
-
-  app.useGlobalFilters(new ValidationFilter());
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('NestJS Course API')
+    .setDescription('REST API Documentation for NestJS Course')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, document, {
+    swaggerOptions: { persistAuthorization: true },
+  });
 
   app.enableShutdownHooks();
 
-  const configService = app.get(ConfigService);
-  await app.listen(configService.get<number>('PORT') ?? 3000);
+  const port = app.get(ConfigService).get<number>('PORT') ?? 3000;
+  await app.listen(port);
 }
 void bootstrap();

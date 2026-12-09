@@ -3,11 +3,11 @@ import { ZodType } from 'zod';
 
 @Injectable()
 export class ValidationPipe implements PipeTransform {
-  constructor(private zodType: ZodType) {}
+  constructor(private schema: ZodType) {}
 
-  transform(value: any, metadata: ArgumentMetadata): any {
+  transform(value: unknown, metadata: ArgumentMetadata): unknown {
     if (metadata.type === 'body') {
-      return this.zodType.parse(value);
+      return this.schema.parse(value);
     }
     return value;
   }
